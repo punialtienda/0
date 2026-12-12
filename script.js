@@ -24,7 +24,7 @@ const coloresDe = p => (p.estampa ? (p.colores || []).filter(c => BASES[c]) : []
 const tallesDe = p => p.talles || (p.estampa ? TALLES : []);
 
 function precioHTML(p) {
-  if (!tienePrecio(p)) return "<strong>Consultar</strong>";
+  if (!tienePrecio(p)) return p.proximamente ? "<strong>Próximamente!</strong>" : "<strong>Consultar</strong>";
   return (enOferta(p) ? `<s>${fmt(p.precioAnterior)}</s> ` : "") + `<strong>${fmt(p.precio)}</strong>`;
 }
 function linkMP(p, color, talle) {
@@ -36,24 +36,37 @@ function linkMP(p, color, talle) {
 const IZQ = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
 const DER = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
 
+// Un producto se arma con "capas" superpuestas: los colores de una remera, las imágenes de un
+// producto, o un recuadro de texto cuando no hay imagen.
+const imagenesDe = p => (p.imagenes && p.imagenes.length ? p.imagenes : (p.imagen ? [p.imagen] : []));
+const nCapas = p => coloresDe(p).length || imagenesDe(p).length || 1;
+const apilaCapas = p => p.efecto === "apilar" && !coloresDe(p).length;
+const capaActiva = (p, k, idx) => (apilaCapas(p) ? k <= idx : k === idx);   // apilar: se suman; alternar: una sola
+
 function capasHTML(p, idx, conGiro) {
-  const colores = coloresDe(p);
+  const colores = coloresDe(p), imgs = imagenesDe(p);
   let capas = "";
   if (colores.length) {
-    capas = colores.map((c, i) => {
+    capas = colores.map((c, k) => {
       const base = BASES[c], e = p.estampa;
-      return `<span class="remera${i === idx ? " activa" : ""}"><img class="base" src="${esc(base.imagen)}" alt="" loading="lazy"><img class="estampa" src="img/estampas/${esc(e.archivo)}-${base.tinta}.png" alt="" style="left:${e.x}%;top:${e.y}%;width:${e.ancho}%" loading="lazy"></span>`;
+      return `<span class="capa remera${capaActiva(p, k, idx) ? " activa" : ""}"><img class="base" src="${esc(base.imagen)}" alt="" loading="lazy"><img class="estampa" src="img/estampas/${esc(e.archivo)}-${base.tinta}.png" alt="" style="left:${e.x}%;top:${e.y}%;width:${e.ancho}%" loading="lazy"></span>`;
     }).join("");
-  } else if (p.imagen) {
-    capas = `<img class="plana" src="${esc(p.imagen)}" alt="${esc(p.alt || p.nombre)}" loading="lazy">`;
+  } else if (imgs.length) {
+    capas = imgs.map((src, k) => `<span class="capa${capaActiva(p, k, idx) ? " activa" : ""}"><img class="plana${p.sombra ? " sombra" : ""}" src="${esc(src)}" alt="${esc((p.alts && p.alts[k]) || p.alt || p.nombre)}" loading="lazy"></span>`).join("");
+  } else {
+    capas = `<span class="capa activa"><span class="placa">${esc(p.placa || p.nombre)}</span></span>`;
   }
   const g = conGiro && colores.length && p.giro ? ` style="--giro:${p.giro}deg;--escala:.94"` : "";
   const rol = colores.length ? ` role="img" aria-label="${esc(p.nombre)}, remera"` : "";
   return `<span class="capas"${g}${rol}>${capas}</span>`;
 }
+function aplicarCapas(cont, p, idx) {
+  cont.querySelectorAll(".capa").forEach((c, k) => c.classList.toggle("activa", capaActiva(p, k, idx)));
+}
 function flechasHTML(p) {
-  return coloresDe(p).length > 1
-    ? `<button class="flecha izq" type="button" aria-label="Ver otro color">${IZQ}</button><button class="flecha der" type="button" aria-label="Ver otro color">${DER}</button>`
+  const et = coloresDe(p).length ? "Ver otro color" : "Ver otra imagen";
+  return nCapas(p) > 1
+    ? `<button class="flecha izq" type="button" aria-label="${et}">${IZQ}</button><button class="flecha der" type="button" aria-label="${et}">${DER}</button>`
     : "";
 }
 
@@ -61,8 +74,8 @@ function flechasHTML(p) {
 let contador = 0;
 function crearTarjeta(p) {
   const n = contador++;
-  const L = coloresDe(p).length;
-  const estado = { idx: L ? n % L : 0 };            // arranca alternando crema/negra, como tablero
+  const L = nCapas(p);
+  const estado = { idx: coloresDe(p).length ? n % L : 0 };   // las remeras arrancan alternando colores, como tablero
   const el = document.createElement("article");
   el.className = "tarjeta" + (p.sinStock ? " agotado" : "");
   el.dataset.nombre = norm(p.nombre);
@@ -75,12 +88,10 @@ function crearTarjeta(p) {
     <div class="linea"><h3>${esc(p.nombre)}</h3><span class="precio">${precioHTML(p)}</span></div>
     <button class="mas" type="button">Ver más</button>`;
 
-  const capas = [...el.querySelectorAll(".remera")];
   let pausaTarjeta = false, pausaDialogo = false, detenido = false, timer = null;
   const mostrar = i => {
-    if (!L) return;
     estado.idx = (i + L) % L;
-    capas.forEach((c, k) => c.classList.toggle("activa", k === estado.idx));
+    aplicarCapas(el, p, estado.idx);
   };
   const api = { estado, mostrar, pausar: v => { pausaDialogo = v; } };
 
@@ -91,7 +102,7 @@ function crearTarjeta(p) {
   if (L > 1 && !sinMovimiento) {
     setTimeout(() => {
       if (detenido) return;
-      timer = setInterval(() => { if (!pausaTarjeta && !pausaDialogo && !document.hidden) mostrar(estado.idx + 1); }, 4200);
+      timer = setInterval(() => { if (!pausaTarjeta && !pausaDialogo && !document.hidden) mostrar(estado.idx + 1); }, p.intervalo || 4200);
     }, 800 + n * 700);                                 // cada tarjeta cambia en un momento distinto
     el.addEventListener("mouseenter", () => { pausaTarjeta = true; });
     el.addEventListener("mouseleave", () => { pausaTarjeta = false; });
@@ -147,29 +158,31 @@ function setLink(a, url) {
 }
 
 function abrirDetalle(p, api) {
-  const colores = coloresDe(p), L = colores.length, talles = tallesDe(p);
+  const colores = coloresDe(p), L = nCapas(p), talles = tallesDe(p);
   const consulta = !tienePrecio(p);
   let idx = api ? api.estado.idx : 0;                 // arranca en el color que se veía en la tarjeta
 
   $("det-nombre").textContent = p.nombre;
   $("det-desc").textContent = p.descripcion || "";
   $("det-lista").innerHTML = precioHTML(p) + (enOferta(p) ? ` <span class="etiqueta-fija">${descuento(p)}% OFF</span>` : "");
-  $("det-img").innerHTML = `<div class="visor siempre"><div class="foto">${capasHTML(p, idx, false)}</div>${flechasHTML(p)}</div>`;
+  const ampliable = !colores.length && imagenesDe(p).length > 0;          // hojas, afiches y fotos se amplían al tocarlas
+  $("det-img").innerHTML = `<div class="visor siempre">${ampliable ? '<button class="foto" type="button" aria-label="Ampliar imagen">' : '<div class="foto">'}${capasHTML(p, idx, false)}${ampliable ? "</button>" : "</div>"}${flechasHTML(p)}</div>`;
+  if (ampliable) $("det-img").querySelector(".foto").addEventListener("click", () => abrirZoom(p, idx, i => { idx = i; if (api) api.mostrar(i); actualizar(); }));
   $("det-talle").innerHTML = talles.map(t => `<option>${esc(t)}</option>`).join("");
   $("det-talle-label").hidden = !talles.length;
   $("det-botones").hidden = !!p.sinStock || consulta;
   $("det-sinstock").hidden = !p.sinStock;
-  $("det-wsp").textContent = p.boton || "Consultar por WhatsApp";
+  $("det-wsp").textContent = p.boton || (p.proximamente ? "Avisame cuando salga" : "Consultar por WhatsApp");
   $("det-wsp").classList.toggle("principal", consulta || !!p.sinStock);
 
   function actualizar() {
-    const color = L ? colores[idx] : "";
+    const color = colores.length ? colores[idx] : "";
     const talle = talles.length ? $("det-talle").value : "";
-    $("det-img").querySelectorAll(".remera").forEach((c, k) => c.classList.toggle("activa", k === idx));
-    $("det-sr").textContent = color ? `Color: ${color}` : "";
+    aplicarCapas($("det-img"), p, idx);
+    $("det-sr").textContent = color ? `Color: ${color}` : (L > 1 ? `Imagen ${idx + 1} de ${L}` : "");
     setLink($("det-mp"), linkMP(p, color, talle));
     const variante = [color, talle && `talle ${talle}`].filter(Boolean).join(", ");
-    $("det-wsp").href = wsp(p.mensaje || `Hola! Quiero consultar por: ${p.nombre}${variante ? ` (${variante})` : ""}.`);
+    $("det-wsp").href = wsp(p.mensaje || (p.proximamente ? `Hola! Quiero que me avisen cuando salga: ${p.nombre}.` : `Hola! Quiero consultar por: ${p.nombre}${variante ? ` (${variante})` : ""}.`));
   }
   $("det-img").querySelectorAll(".flecha").forEach(b => b.addEventListener("click", () => {
     idx = (idx + (b.classList.contains("izq") ? -1 : 1) + L) % L;
@@ -187,3 +200,23 @@ function abrirDetalle(p, api) {
 $("cerrar").addEventListener("click", () => dlg.close());
 dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
 dlg.addEventListener("close", () => { if (alCerrar) alCerrar(); alCerrar = null; });
+
+// ---------- Imagen ampliada (hojas de fanzines, afiches, fotos) ----------
+const zoom = $("zoom");
+let zP = null, zIdx = 0, zCb = null;
+$("zoom-izq").innerHTML = IZQ; $("zoom-der").innerHTML = DER;
+function pintarZoom() {
+  const imgs = imagenesDe(zP);
+  $("zoom-img").src = imgs[zIdx];
+  $("zoom-img").alt = (zP.alts && zP.alts[zIdx]) || zP.alt || zP.nombre;
+  $("zoom-sr").textContent = imgs.length > 1 ? `Imagen ${zIdx + 1} de ${imgs.length}` : "";
+  $("zoom-izq").hidden = $("zoom-der").hidden = imgs.length < 2;
+}
+function abrirZoom(p, idx, cb) { zP = p; zIdx = idx; zCb = cb; pintarZoom(); zoom.showModal(); }
+function pasarZoom(d) { const n = imagenesDe(zP).length; zIdx = (zIdx + d + n) % n; pintarZoom(); }
+$("zoom-izq").addEventListener("click", () => pasarZoom(-1));
+$("zoom-der").addEventListener("click", () => pasarZoom(1));
+$("zoom-cerrar").addEventListener("click", () => zoom.close());
+zoom.addEventListener("click", e => { if (e.target === zoom) zoom.close(); });
+zoom.addEventListener("keydown", e => { if (e.key === "ArrowLeft") pasarZoom(-1); if (e.key === "ArrowRight") pasarZoom(1); });
+zoom.addEventListener("close", () => { if (zCb) zCb(zIdx); zCb = null; });
