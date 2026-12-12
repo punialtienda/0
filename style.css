@@ -36,15 +36,16 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .tarjeta { display: grid; gap: .3rem; }
 
 /* Imagen del producto: contenedor con la proporción de la remera base */
-.visor { position: relative; width: 100%; aspect-ratio: var(--aspecto-base, 1); margin-bottom: .6rem; }
+.visor { position: relative; width: 100%; aspect-ratio: var(--aspecto-base, 1); margin-bottom: .6rem; container-type: inline-size; }
 .foto { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 .capas { position: absolute; inset: 0; display: block; transform: rotate(var(--giro, 0deg)) scale(var(--escala, 1)); transition: transform .5s ease; }
-.remera { position: absolute; inset: 0; display: block; opacity: 0; transition: opacity .8s ease; }
-.remera.activa { opacity: 1; }
+.capa { position: absolute; inset: 0; display: block; opacity: 0; transition: opacity .8s ease; }
+.capa.activa { opacity: 1; }
 .remera img { position: absolute; display: block; }
-.remera .base { inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.remera .base { inset: 0; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 2px 5px rgba(0, 0, 0, .14)); }
 .remera .estampa { height: auto; }
 .plana { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
+.placa { position: absolute; inset: 7%; display: grid; place-items: center; padding: .6rem; border: 3px solid var(--tinta); text-align: center; font-family: var(--cond); font-weight: 600; font-size: clamp(.7rem, 7.5cqw, 2rem); line-height: 1.05; overflow-wrap: anywhere; letter-spacing: .03em; text-transform: uppercase; }
 .agotado .capas { opacity: .3; }
 .sello { position: absolute; inset: 0; display: grid; place-items: center; font-size: 12px; letter-spacing: .12em; color: var(--suave); }
 .etiqueta, .etiqueta-fija { background: #000; color: #fff; font-size: 11px; font-weight: 700; letter-spacing: .06em; padding: .15rem .45rem; }
@@ -96,6 +97,16 @@ select { font: inherit; color: var(--tinta); padding: .55rem .6rem; border: 1px 
 
 a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid #d9480f; outline-offset: 2px; }
 
+.plana.sombra { filter: drop-shadow(0 2px 6px rgba(0, 0, 0, .18)); }
+.det-img button.foto { cursor: zoom-in; }
+
+/* Imagen ampliada */
+#zoom { position: relative; width: min(1000px, 96vw); max-height: 96vh; padding: 0; overflow: hidden; }
+#zoom[open] { display: grid; grid-template-columns: 1fr; place-items: center; }
+#zoom img { display: block; max-width: 100%; max-height: 94vh; width: auto; height: auto; object-fit: contain; }
+#zoom .flecha { opacity: 1; }
+#zoom .cerrar { background: rgba(255, 255, 255, .85); border-radius: 50%; width: 2.2rem; height: 2.2rem; display: grid; place-items: center; top: .6rem; right: .6rem; font-size: 1.6rem; }
+
 @media (max-width: 900px) {
   .seccion { grid-template-columns: 1fr; gap: 1.25rem; padding: 2rem 1.25rem; }
   .grilla { grid-template-columns: repeat(2, 1fr); gap: 2rem 1rem; }
@@ -108,5 +119,6 @@ a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .remera, .capas, .flecha { transition: none; }
+  .capa, .capas, .flecha { transition: none; }
 }
+
